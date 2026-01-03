@@ -1,149 +1,191 @@
-import { useState, useEffect } from 'react';
-import useRobotVozFemenina from '../hooks/useRobotVozFemenina'
-import cartas from '../json/cartas.json'
+import { useState, useEffect, useCallback } from 'react';
+import useRobotVozFemenina from '../hooks/useRobotVozFemenina';
+import cartas from '../json/cartas.json';
 
 function Home() {
-    const [intervaloId, setIntervaloId] = useState(null);
     const [pausado, setPausado] = useState(true);
-    const mensajeInicial = "Hola, bienvenidos al juego de la loteria mexicana.";
-    const [imagenCarta, setImagen] = useState("./baraja.webp")
-    const [textoCarta, setTextoCarta] = useState("Loteria Mexicana")
-    const [buttonText, setButtonText] = useState("Jugar")
-    const [statusGame, setStatusGame] = useState("Jugar")
-    const [historialNumCartas, setHistorialNumCartas] = useState([])
-    const [elementosMezclados, setElementosMezclados] = useState([])
-    const [cartaActual, setCartaActual] = useState(null)
-    const { texto, setTexto } = useRobotVozFemenina(mensajeInicial);
+    const [velocidad, setVelocidad] = useState(4);
+    const [mostrarModal, setMostrarModal] = useState(false);
+    const [progreso, setProgreso] = useState(0); 
+    
+    const [imagenCarta, setImagen] = useState("./baraja.webp");
+    const [textoCarta, setTextoCarta] = useState("Loteria Mexicana");
+    const [buttonText, setButtonText] = useState("Jugar");
+    const [statusGame, setStatusGame] = useState("Listo");
+    const [historialNumCartas, setHistorialNumCartas] = useState([]);
+    const [elementosMezclados, setElementosMezclados] = useState([]);
+    const [fade, setFade] = useState(true);
+    
+    const { setTexto } = useRobotVozFemenina("Hola, bienvenidos.");
 
-    useEffect(() => {
-        const correrCartas = () => {
-            const elemento = obtenerElemento();
-
-            if (elemento) {
-                setTexto(elemento.name);
-                setImagen(`./${elemento.id}.webp`);
-                setTextoCarta(elemento.name);
-                setCartaActual(elemento.id);
-            } else {
-                console.log("Todos los elementos han sido seleccionados");
-                setPausado((prevPausado) => !prevPausado);
-                setStatusGame(prev => prev === "Jugando" ? "En Pausa" : "Jugando");
-                setButtonText("Volver a Jugar")
-                setImagen('./baraja.webp')
-            }
-        };
-
-        let id;
-
-        if (!pausado) {
-            id = setInterval(() => {
-                correrCartas();
-            }, 4000);
-
-            // Guardar el ID del intervalo para detenerlo más tarde
-            setIntervaloId(id);
+    const precargarSiguiente = useCallback((proximoId) => {
+        if (proximoId) {
+            const img = new Image();
+            img.src = `./${proximoId}.webp`;
         }
+    }, []);
 
-        // Limpieza del efecto: detener el intervalo al desmontar el componente o cuando pausado cambie
-        return () => clearInterval(id);
-    }, [pausado]);
-
-    useEffect(() => {
-        if (cartaActual !== null) {
-            setHistorialNumCartas(prevHistorial => [...prevHistorial, cartaActual]);
+    const shuffleArray = (array) => {
+        const newArray = [...array];
+        for (let i = newArray.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
         }
-    }, [cartaActual]);
-
-    const togglePausa = () => {
-        setPausado((prevPausado) => !prevPausado);
-        setStatusGame(prev => prev === "Jugando" ? "En Pausa" : "Jugando");
-        console.log(elementosMezclados)
+        return newArray;
     };
+
+    const correrCartas = useCallback(() => {
+        if (elementosMezclados.length === 0) {
+            setPausado(true);
+            setStatusGame("Finalizado");
+            setButtonText("Volver a Jugar");
+            setProgreso(0);
+            return;
+        }
+
+        setFade(false); 
+        setProgreso(0); 
+
+        setTimeout(() => {
+            setElementosMezclados((prevMezclados) => {
+                const nuevosMezclados = [...prevMezclados];
+                const elemento = nuevosMezclados.shift();
+
+                if (elemento) {
+                    setTexto(elemento.name);
+                    setImagen(`./${elemento.id}.webp`);
+                    setTextoCarta(elemento.name);
+                    setFade(true);
+
+                    if (nuevosMezclados.length > 0) precargarSiguiente(nuevosMezclados[0].id);
+
+                    setHistorialNumCartas((prevHistorial) => [...prevHistorial, elemento.id]);
+                }
+                return nuevosMezclados;
+            });
+
+            setTimeout(() => {
+                if (statusGame === "Jugando") setProgreso(100);
+            }, 50);
+
+        }, 300);
+    }, [elementosMezclados, precargarSiguiente, setTexto, statusGame]);
+
+    useEffect(() => {
+        let id;
+        if (!pausado && statusGame === "Jugando") {
+            setProgreso(100);
+            id = setInterval(correrCartas, velocidad * 1000);
+        } else {
+            setProgreso(0);
+        }
+        return () => clearInterval(id);
+    }, [pausado, velocidad, statusGame, correrCartas]);
 
     const iniciarJuego = () => {
         if (buttonText === "Jugar" || buttonText === "Volver a Jugar") {
-            setElementosMezclados(shuffleArray(cartas.elementos.slice()));
-            setButtonText("Finalizar")
-            setStatusGame("Jugando")
-            setTexto("Corre y se va... con...")
-            setPausado((prevPausado) => !prevPausado);
-            setHistorialNumCartas([])
-            setCartaActual(null);
-            console.log("Se juega señores")
-        }else if(buttonText==="Finalizar"){
-            setButtonText("Volver a Jugar")
-            setStatusGame("En Pausa")
-            console.log("Buenas con..." + textoCarta)
-            setTexto("Buenas con... " + textoCarta)
-            setHistorialNumCartas([])
-            setImagen('./baraja.webp')
-            setCartaActual(null);
-            console.log("Fin")
-
-            if(!pausado){
-                setPausado((prevPausado) => !prevPausado);
-            }
+            const mazoNuevo = shuffleArray(cartas.elementos);
+            precargarSiguiente(mazoNuevo[0].id);
+            setHistorialNumCartas([]);
+            setElementosMezclados(mazoNuevo);
+            setButtonText("Finalizar");
+            setStatusGame("Jugando");
+            setPausado(false);
+            setTexto("Corre y se va...");
+        } else {
+            setTexto(`Buenas con... ${textoCarta}`);
+            setButtonText("Volver a Jugar");
+            setStatusGame("Listo");
+            setPausado(true);
+            setImagen('./baraja.webp');
+            setTextoCarta("Loteria Mexicana");
+            setHistorialNumCartas([]);
+            setProgreso(0);
         }
-
     };
 
-    const shuffleArray = (array) => {
-        for (let i = array.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [array[i], array[j]] = [array[j], array[i]];
-        }
-        return array;
-    }
-
-    const obtenerElemento = () => {
-        if (elementosMezclados.length === 0) {
-            return null; // Todos los elementos han sido seleccionados
-        }
-        const elemento = elementosMezclados.shift(); // Remueve y devuelve el primer elemento de la lista
-        return elemento;
-    }
-
     return (
-        <>
-            <div className='flex flex-col'>
-                <div className='flex flex-col items-center justify-center w-[100%] h-[20vh] bg-[#499fc5]'>
-                    <h1 className='text-xl font-bold pb-4 text-center text-[#333]'>La Loteria Mexicana del Gallo</h1>
-                    <button className="bg-[#252b66] hover:bg-[#252b66] text-white font-bold py-2 px-4 rounded" onClick={iniciarJuego}>
-                        {buttonText}
-                    </button>
-                </div>
-
-                <div className='flex flex-col items-center justify-start w-[100%] h-[60vh] bg-gradient-to-tr from-blue-300 pt-8'>
-                    <img src={imagenCarta} alt="Imagen de la loteria mexicana" className='w-48 h-72 shadow-xl dark:shadow-gray-800 max-[768px]:w-52 max-[768px]:h-80 mb-4 mt-4' />
-
-                    {buttonText === "Finalizar" &&
-                        <button className="bg-[#252b66] hover:bg-[#252b66] text-white font-bold py-2 px-4 rounded-full" onClick={togglePausa}>
-                            {statusGame === "Jugando" ?
-                                <svg className="w-6 h-6 text-gray-200 dark:text-white" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 10 16">
-                                    <path fillRule="evenodd" d="M0 .8C0 .358.32 0 .714 0h1.429c.394 0 .714.358.714.8v14.4c0 .442-.32.8-.714.8H.714a.678.678 0 0 1-.505-.234A.851.851 0 0 1 0 15.2V.8Zm7.143 0c0-.442.32-.8.714-.8h1.429c.19 0 .37.084.505.234.134.15.209.354.209.566v14.4c0 .442-.32.8-.714.8H7.857c-.394 0-.714-.358-.714-.8V.8Z" clipRule="evenodd" />
-                                </svg>
-                                :
-                                <svg className="w-6 h-6 text-gray-200 dark:text-white" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor" viewBox="0 0 24 24">
-                                    <path fillRule="evenodd" d="M8.6 5.2A1 1 0 0 0 7 6v12a1 1 0 0 0 1.6.8l8-6a1 1 0 0 0 0-1.6l-8-6Z" clipRule="evenodd" />
-                                </svg>
-                            }
-                        </button>
-                    }
-                </div>
-
-                <div className='flex flex-col items-center justify-start w-[100%] h-[20vh] bg-[#499fc5] overflow-x-auto'>
-                    <p className='pb-2 pt-1 font-bold text-[#333]'>Cartas corridas {historialNumCartas.length} / 54</p>
-
-                    <div className='flex flex-row items-center justify-start gap-2 overflow-scroll'>
-                        {historialNumCartas ? (
-                            historialNumCartas.slice().reverse().map((estado, index) => (
-                                <img src={`${estado}.webp`} alt="carta de la loteria" className='w-20 h-28' key={index} />
-                            ))
-                        ) : ("")}
+        <div className="flex flex-col min-h-screen bg-gray-100 relative overflow-hidden">
+            {/* MODAL VELOCIDAD */}
+            {mostrarModal && (
+                <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl p-8 w-full max-w-sm shadow-2xl">
+                        <h3 className="text-2xl font-bold text-gray-800 mb-6 text-center">Ajustar Tiempo</h3>
+                        <div className="space-y-4">
+                            <div className="flex justify-between font-bold">
+                                <span>Velocidad</span>
+                                <span className="text-blue-600">{velocidad}s</span>
+                            </div>
+                            <input 
+                                type="range" min="1" max="10" value={velocidad} 
+                                onChange={(e) => setVelocidad(parseInt(e.target.value))}
+                                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                            />
+                        </div>
+                        <button className="w-full mt-8 bg-blue-600 text-white font-bold py-3 rounded-xl" onClick={() => setMostrarModal(false)}>Listo</button>
                     </div>
                 </div>
-            </div>
-        </>
+            )}
+
+            {/* HEADER */}
+            <header className="flex flex-col items-center justify-center pt-6 bg-white shadow-sm border-b relative">
+                <h1 className="text-2xl font-black text-blue-900 mb-4">LOTERÍA MEXICANA</h1>
+                <div className="flex gap-2 mb-6">
+                    <button className="bg-blue-600 text-white font-bold py-2 px-6 rounded-full shadow-md active:scale-95 transition-transform" onClick={iniciarJuego}>
+                        {buttonText}
+                    </button>
+                    {statusGame === "Jugando" && (
+                        <>
+                            <button className="bg-orange-500 text-white font-bold py-2 px-4 rounded-full shadow-md" onClick={() => setPausado(!pausado)}>
+                                {pausado ? "▶ Reanudar" : "II Pausar"}
+                            </button>
+                            {/* BOTÓN DE CRONÓMETRO ACTUALIZADO */}
+                            <button className="bg-gray-100 px-4 py-2 rounded-full border border-gray-300 flex items-center gap-2 text-gray-700 font-bold hover:bg-gray-200 transition-colors" onClick={() => setMostrarModal(true)}>
+                                <span>⏱️</span>
+                                <span>{velocidad}s</span>
+                            </button>
+                        </>
+                    )}
+                </div>
+
+                <div className="w-full h-1.5 bg-gray-100 absolute bottom-0 left-0 overflow-hidden">
+                    <div 
+                        className="h-full bg-blue-600 transition-all ease-linear"
+                        style={{ 
+                            width: `${progreso}%`, 
+                            transitionDuration: progreso === 0 ? '0ms' : `${velocidad * 1000}ms` 
+                        }}
+                    ></div>
+                </div>
+            </header>
+
+            {/* ÁREA DE CARTAS */}
+            <main className="flex flex-col items-center justify-center flex-grow py-6">
+                <div className={`transition-all duration-500 ${fade ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}>
+                    <img src={imagenCarta} alt="Carta" className="w-56 h-84 md:w-64 md:h-96 object-cover rounded-2xl shadow-2xl border-[10px] border-white" />
+                </div>
+                <h2 className="mt-6 text-3xl font-black text-blue-900 uppercase min-h-[40px] text-center px-4 tracking-wider">
+                    {textoCarta}
+                </h2>
+            </main>
+
+            {/* HISTORIAL */}
+            <footer className="w-full bg-white border-t p-4">
+                <div className="max-w-4xl mx-auto">
+                    <p className="text-xs font-bold text-gray-400 mb-2 uppercase tracking-widest">Historial de cartas ({historialNumCartas.length})</p>
+                    <div className="flex flex-row gap-3 overflow-x-auto pb-2 h-28">
+                        {[...historialNumCartas].reverse().map((id, index) => (
+                            <img 
+                                key={`historial-${id}-${historialNumCartas.length - index}`} 
+                                src={`./${id}.webp`} 
+                                alt="Pasada" 
+                                className="w-16 h-24 rounded-lg shadow-md border-2 border-white flex-shrink-0" 
+                            />
+                        ))}
+                    </div>
+                </div>
+            </footer>
+        </div>
     );
 }
 
